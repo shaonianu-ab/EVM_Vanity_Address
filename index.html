@@ -1,0 +1,174 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta http-equiv="Cache-Control" content="no-store, no-cache, must-revalidate, max-age=0" />
+    <meta http-equiv="Pragma" content="no-cache" />
+    <meta http-equiv="Expires" content="0" />
+    <title>EVM 靓号地址生成器</title>
+    <link rel="stylesheet" href="static/styles.css" />
+    <script src="static/worker-source.js"></script>
+    <script src="static/app.js" defer></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <section class="config-panel" aria-labelledby="config-title">
+        <header class="panel-header">
+          <div class="title-row">
+            <span class="face-icon" aria-hidden="true"></span>
+            <div>
+              <h1 id="config-title">ETH 靓号生成配置</h1>
+              <p>钱包生成过程均在本地浏览器完成，私钥不会发送到任何外部服务</p>
+            </div>
+          </div>
+          <span class="shield" aria-label="本地生成已保护"></span>
+        </header>
+
+        <div class="divider"></div>
+
+        <form id="vanity-form" class="control-stack" autocomplete="off">
+          <label class="field-label" for="pattern">
+            输入你要生成的靓号字符串 <span>例如：00000 / cafe / 8888</span>
+          </label>
+          <input
+            id="pattern"
+            class="text-input"
+            name="pattern"
+            autocomplete="off"
+            spellcheck="false"
+            maxlength="40"
+            placeholder="后缀"
+          />
+          <p id="pattern-error" class="pattern-error" role="alert"></p>
+          <p class="example">E.g. <span id="example-address">0x3912c31564B7aDd6A1d276AB19a3eCeAAE7d23f2</span></p>
+
+          <div class="option-grid" role="group" aria-label="靓号匹配选项">
+            <fieldset>
+              <legend>是否区分大小写</legend>
+              <label class="radio-row">
+                <input type="radio" name="case-sensitive" value="yes" checked />
+                <span>YES</span>
+              </label>
+              <label class="radio-row">
+                <input type="radio" name="case-sensitive" value="no" />
+                <span>NO</span>
+              </label>
+            </fieldset>
+
+            <fieldset>
+              <legend>前缀还是后缀</legend>
+              <label class="radio-row">
+                <input type="radio" name="position" value="prefix" />
+                <span>前缀</span>
+              </label>
+              <label class="radio-row">
+                <input type="radio" name="position" value="suffix" checked />
+                <span>后缀</span>
+              </label>
+            </fieldset>
+          </div>
+
+          <div class="threads-block">
+            <div class="threads-title">
+              <label for="workers">线程(根据自身设备性能调整)</label>
+              <span id="cpu-note">检测核心数中...</span>
+            </div>
+            <div class="stepper">
+              <button type="button" id="decrement-workers" class="step-button" aria-label="减少线程">−</button>
+              <input id="workers" type="number" min="1" value="1" inputmode="numeric" autocomplete="off" />
+              <button type="button" id="increment-workers" class="step-button" aria-label="增加线程">+</button>
+            </div>
+          </div>
+
+          <p id="error-message" class="error-message" role="alert"></p>
+
+          <div class="actions">
+            <button id="start-button" class="primary-button" type="submit">生成</button>
+            <button id="stop-button" class="secondary-button" type="button" disabled>暂停</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="stats-panel" aria-labelledby="stats-title">
+        <h2 id="stats-title">生成信息</h2>
+
+        <dl class="stats-list">
+          <div>
+            <dt>难度</dt>
+            <dd id="difficulty">1</dd>
+          </div>
+          <div>
+            <dt>生成</dt>
+            <dd><span id="generated">0</span> addresses</dd>
+          </div>
+          <div>
+            <dt>50% 可能性</dt>
+            <dd><span id="fifty-percent">0</span> addresses</dd>
+          </div>
+          <div>
+            <dt>速度</dt>
+            <dd><span id="speed">0</span> addr/s</dd>
+          </div>
+          <div>
+            <dt>状态</dt>
+            <dd id="status">Waiting</dd>
+          </div>
+        </dl>
+
+        <div class="progress-wrap" aria-label="命中概率进度">
+          <div class="progress-bar">
+            <div id="progress-fill"></div>
+            <span id="progress-text">0%</span>
+          </div>
+        </div>
+
+        <p class="notice">
+          <span aria-hidden="true">!</span>
+          建议填写的字符不超过 5 个字符，否则生成靓号钱包的时间会比较长
+        </p>
+
+        <article id="result-card" class="result-card" hidden>
+          <h3>已找到匹配地址</h3>
+          <div class="result-row">
+            <label for="result-address">地址</label>
+            <div class="copy-line">
+              <input id="result-address" autocomplete="off" readonly />
+              <button type="button" class="icon-button" data-copy="result-address" aria-label="复制地址" title="复制地址">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="8" y="8" width="11" height="11" rx="2"></rect>
+                  <path d="M5 15V5a2 2 0 0 1 2-2h10"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="result-row">
+            <label for="result-private-key-safe">私钥前段</label>
+            <div class="copy-line">
+              <input id="result-private-key-safe" autocomplete="off" readonly />
+              <button type="button" class="icon-button" data-copy="result-private-key-safe" aria-label="安全复制私钥前段" title="安全复制私钥前段">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="8" y="8" width="11" height="11" rx="2"></rect>
+                  <path d="M5 15V5a2 2 0 0 1 2-2h10"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <div class="result-row short-key-row">
+            <label for="result-private-key-last-six">私钥后六位</label>
+            <div class="copy-line compact-copy-line">
+              <input id="result-private-key-last-six" autocomplete="off" readonly />
+              <button type="button" class="icon-button" data-copy="result-private-key-last-six" aria-label="复制私钥后六位" title="复制私钥后六位">
+                <svg viewBox="0 0 24 24" aria-hidden="true">
+                  <rect x="8" y="8" width="11" height="11" rx="2"></rect>
+                  <path d="M5 15V5a2 2 0 0 1 2-2h10"></path>
+                </svg>
+              </button>
+            </div>
+          </div>
+          <p>安全复制只复制前段，后六位需单独保存。</p>
+        </article>
+      </section>
+    </main>
+  </body>
+</html>
